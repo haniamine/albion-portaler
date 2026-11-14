@@ -1,0 +1,89 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+// One row per map of the game world, keyed by its cluster id ("TNL-168", "3004").
+// The game columns are kept in sync with data/zones.json (lib/maps.ts). Chests and
+// gathering spots come from albionmaps.com.br. Players can correct all contents.
+// A map known only by name has the id "@NAME@<name>" until the game data lists it.
+model Map {
+  id        String   @id
+  name      String
+  // world.json cluster type, e.g. TUNNEL_BLACK_LOW or OPENPVP_BLACK_3.
+  type      String
+  // road, road-hideout, black, red, yellow, blue, city or other.
+  color     String
+  deep      Boolean  @default(false)
+  // Static exits to other maps. Each one also has a "exit" connection (source "game").
+  exits     String[]
+  // Position on the in-game world map (y points north). Null for interiors, passages,
+  // Brecilien and the Roads.
+  worldX    Float?   @map("world_x")
+  worldY    Float?   @map("world_y")
+  tier      Int?
+  // Roads quality (low, medium, …) or black zone quality ("1"-"6").
+  quality   String?
+  // [{ "type": "ORE", "tier": 6, "count": 3 }]
+  resources Json?
+  // { "solo": 1, "group": 2, "elite": 0 }
+  dens      Json?
+  // { "common": 3, "rare": 1, "smallGold": 1, "largeGold": 1 }
+  chests    Json?
+  // Large gathering spots: { "FIBER": 1, "WOOD": 1 }.
+  gathering Json?
+  // Page on albionmaps.com.br, e.g. "136-piritos-ofavam".
+  albionmapsSlug String? @map("albionmaps_slug")
+  // Contents a player changed; the sync never overwrites them.
+  editedFields   String[] @default([]) @map("edited_fields")
+  updatedBy      String?  @map("updated_by")
+  updatedAt      DateTime @updatedAt @map("updated_at")
+
+  connectionsA Connection[] @relation("ConnectionMapA")
+  connectionsB Connection[] @relation("ConnectionMapB")
+
+  @@map("maps")
+}
+
+// A Roads portal or a static exit between two maps. Both work in both directions,
+// so the pair is stored sorted (mapAId < mapBId). A portal counted in a map whose
+// destination is not known yet ("????") has mapBId null.
+model Connection {
+  id           String    @id @default(uuid()) @db.Uuid
+  // "portal" (Roads portal, closes) or "exit" (static exit, stays until removed).
+  kind         String
+  mapAId       String    @map("map_a_id")
+  mapBId       String?   @map("map_b_id")
+  // Max players: 2, 7 or 20. Null until someone sets it.
+  size         Int?
+  // Slots free when the in-game tooltip was last read (the "6" of 6/7); they refill over time.
+  slotsLeft    Int?      @map("slots_left")
+  slotsSeenAt  DateTime? @map("slots_seen_at")
+  // Null for exits.
+  expiresAt    DateTime? @map("expires_at")
+  // False while expiresAt is the 24h upper-bound estimate from the first sighting.
+  expiresKnown Boolean   @default(false) @map("expires_known")
+  firstSeenAt  DateTime  @default(now()) @map("first_seen_at")
+  lastSeenAt   DateTime  @default(now()) @map("last_seen_at")
+  // Walk-throughs only.
+  timesSeen    Int       @default(0) @map("times_seen")
+  // "client" (walked through), "scan" (tooltip read), "count" (counted, destination
+  // unknown), "web" (added by hand) or "game" (static exit from the game data).
+  source       String
+  reportedBy   String?   @map("reported_by")
+  createdAt    DateTime  @default(now()) @map("created_at")
+  updatedAt    DateTime  @updatedAt @map("updated_at")
+
+  mapA Map  @relation("ConnectionMapA", fields: [mapAId], references: [id], onDelete: Cascade)
+  mapB Map? @relation("ConnectionMapB", fields: [mapBId], references: [id], onDelete: Cascade)
+
+  // Postgres treats nulls as distinct, so a map can have several "????" portals.
+  @@unique([mapAId, mapBId])
+  @@index([mapBId])
+  @@index([expiresAt])
+  @@map("connections")
+}

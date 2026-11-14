@@ -1,0 +1,13 @@
+{
+	"folders": [
+		{
+			"path": "."
+		},
+		{
+			"path": "../albion-companion"
+		}
+	],
+	"settings": {
+		"git.ignoreLimitWarning": true
+	}
+}

@@ -1,0 +1,33 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+	<PropertyGroup>
+		<TargetFramework>netstandard2.0</TargetFramework>
+		<GeneratePackageOnBuild>false</GeneratePackageOnBuild>
+		<PackageId>Albion.Network</PackageId>
+		<Version>5.0.0</Version>
+		<AssemblyVersion>5.0.0.0</AssemblyVersion>
+		<Authors>DocTi</Authors>
+		<Company>DocTi</Company>
+		<Product>Albion Network</Product>
+		<Description>Provides convenient work with network events Albion Online.</Description>
+		<Copyright>Copyright ©  2020</Copyright>
+		<PackageProjectUrl>https://github.com/DocTi/albion-network</PackageProjectUrl>
+		<PackageTags>albion,albiononline,photon</PackageTags>
+		<PackageReleaseNotes>
+			Refusal to support the list of events and operations.
+			Asynchronous event and operation handlers.
+
+			No supports backward compatibility with version 4.7.0!
+		</PackageReleaseNotes>
+		<PackageLicenseExpression></PackageLicenseExpression>
+		<LangVersion>8.0</LangVersion>
+		<NoWarn>$(NoWarn);CS0162;CS8632</NoWarn>
+	</PropertyGroup>
+
+	<ItemGroup>
+		<PackageReference Condition="'$(Configuration)' == 'Debug'" Include="Serilog" Version="4.3.1" />
+		<ProjectReference Include="..\AlbionDataAvalonia.Shared\AlbionDataAvalonia.Shared.csproj" />
+		<ProjectReference Include="..\PhotonPackageParser\PhotonPackageParser.csproj" />
+	</ItemGroup>
+
+</Project>

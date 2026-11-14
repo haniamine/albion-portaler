@@ -1,0 +1,16 @@
+{
+  "name": "albion-portaler",
+  "version": "0.1.0",
+  "private": true,
+  "scripts": {
+    "dev:web": "pnpm --filter web dev",
+    "dev:client": "dotnet run --project apps/client/AlbionPortaler.Client.csproj",
+    "build:web": "pnpm --filter web build",
+    "build:client": "dotnet build apps/client/AlbionPortaler.Client.csproj",
+    "test:client": "dotnet test apps/client-tests/AlbionPortaler.Client.Tests.csproj",
+    "test:web": "pnpm --filter web test",
+    "typecheck": "pnpm --filter web typecheck",
+    "db:migrate": "pnpm --filter web db:migrate",
+    "zones:update": "pnpm --filter web zones:update"
+  }
+}

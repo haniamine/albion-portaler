@@ -1,0 +1,38 @@
+{
+  "version": "2.0.0",
+  "tasks": [
+    {
+      "label": "Web: start",
+      "detail": "Next.js dev server on http://localhost:3100",
+      "type": "shell",
+      "command": "pnpm dev:web",
+      "isBackground": true,
+      "problemMatcher": {
+        "owner": "albion-portaler-web",
+        "pattern": { "regexp": "^__never_matches__$" },
+        "background": {
+          "activeBegins": true,
+          "beginsPattern": "Next\\.js",
+          "endsPattern": "Ready in"
+        }
+      },
+      "presentation": { "group": "albion-portaler", "panel": "dedicated" }
+    },
+    {
+      "label": "Client: open",
+      "detail": "Build and open the Albion Portaler Client",
+      "type": "shell",
+      "command": "pnpm dev:client",
+      "problemMatcher": "$msCompile",
+      "presentation": { "group": "albion-portaler", "panel": "dedicated" }
+    },
+    {
+      "label": "Start web + client",
+      "detail": "Start the web app, then open the client once it is ready",
+      "dependsOrder": "sequence",
+      "dependsOn": ["Web: start", "Client: open"],
+      "problemMatcher": [],
+      "group": { "kind": "build", "isDefault": true }
+    }
+  ]
+}

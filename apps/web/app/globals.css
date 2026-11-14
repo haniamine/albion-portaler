@@ -1,0 +1,31 @@
+@import "tailwindcss";
+
+@theme {
+  --color-ink-950: #070d18;
+  --color-ink-900: #0b1424;
+  --color-ink-800: #111d31;
+  --color-ink-700: #182841;
+  --color-line: #22324a;
+  --color-mute: #8ba0b9;
+  --color-text: #e5edf6;
+  --color-brand: #2dd4bf;
+  --font-sans: "Segoe UI", ui-sans-serif, system-ui, -apple-system, Roboto, sans-serif;
+}
+
+html,
+body {
+  height: 100%;
+}
+
+body {
+  background: var(--color-ink-950);
+  color: var(--color-text);
+  font-family: var(--font-sans);
+  color-scheme: dark;
+}
+
+input,
+select,
+button {
+  font: inherit;
+}
