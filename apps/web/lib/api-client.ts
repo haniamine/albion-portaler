@@ -11,8 +11,9 @@ async function request<T>(path: string, init?: RequestInit): Promise<T> {
     headers: { "Content-Type": "application/json", ...init?.headers }
   });
 
+  // Only the site access key answers 401 (a signed-in player always passes it).
   if (response.status === 401) {
-    window.location.assign("/login");
+    window.location.assign(`/access?next=${encodeURIComponent(window.location.pathname)}`);
     throw new Error("Access key required.");
   }
 

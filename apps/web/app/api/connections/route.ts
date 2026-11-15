@@ -1,5 +1,5 @@
 import { NextResponse, type NextRequest } from "next/server";
-import { isAuthorized } from "@/lib/auth";
+import { authorize } from "@/lib/auth";
 import { ConnectionError, listActiveConnections, upsertManualConnection } from "@/lib/connections";
 import {
   errorResponse,
@@ -15,7 +15,7 @@ import { listUnknownPortals } from "@/lib/unknown-portals";
 import { getZone } from "@/lib/zones";
 
 export async function GET(request: NextRequest) {
-  if (!isAuthorized(request)) return unauthorized();
+  if (!(await authorize(request)).ok) return unauthorized();
 
   const zoneParam = request.nextUrl.searchParams.get("zone");
   const zoneId = zoneParam === null ? undefined : readZoneId(zoneParam);
@@ -36,7 +36,7 @@ export async function GET(request: NextRequest) {
 }
 
 export async function POST(request: NextRequest) {
-  if (!isAuthorized(request)) return unauthorized();
+  if (!(await authorize(request)).ok) return unauthorized();
 
   const body = await readJsonObject(request);
   const zoneA = readZoneId(body?.zoneA);

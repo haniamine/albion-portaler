@@ -87,3 +87,62 @@ model Connection {
   @@index([expiresAt])
   @@map("connections")
 }
+
+// A player account. Usernames are unique ignoring case (usernameKey = lowercase).
+model User {
+  id           String   @id @default(uuid()) @db.Uuid
+  username     String
+  usernameKey  String   @unique @map("username_key")
+  email        String   @unique
+  // "scrypt$N$r$p$salt$hash" (lib/passwords.ts).
+  passwordHash String   @map("password_hash")
+  // Profile picture; null shows the initials.
+  avatarUrl    String?  @map("avatar_url")
+  createdAt    DateTime @default(now()) @map("created_at")
+
+  sessions Session[]
+  scans    Scan[]
+
+  @@map("users")
+}
+
+// A signed-in browser (cookie) or desktop client (Bearer token). Only a hash of the
+// token is stored.
+model Session {
+  id        String   @id @default(uuid()) @db.Uuid
+  tokenHash String   @unique @map("token_hash")
+  userId    String   @map("user_id") @db.Uuid
+  // "web" or "client".
+  kind      String
+  createdAt DateTime @default(now()) @map("created_at")
+  expiresAt DateTime @map("expires_at")
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId])
+  @@map("sessions")
+}
+
+// One report from the desktop client, kept per player for the profile, statistics
+// and XP. userId is null when the client is not signed in.
+model Scan {
+  id          String   @id @default(uuid()) @db.Uuid
+  userId      String?  @map("user_id") @db.Uuid
+  // In-game character name, when the player shares it (ClientSettings.ShareCharacterName).
+  character   String?
+  // "walk" (walked through a portal or exit), "tooltip" (portal tooltip read) or
+  // "minimap" (portals counted on arrival).
+  kind        String
+  mapId       String   @map("map_id")
+  toMapId     String?  @map("to_map_id")
+  // Minimap scans: portals counted.
+  portalCount Int?     @map("portal_count")
+  observedAt  DateTime @map("observed_at")
+  createdAt   DateTime @default(now()) @map("created_at")
+
+  user User? @relation(fields: [userId], references: [id], onDelete: SetNull)
+
+  @@index([userId, observedAt])
+  @@index([observedAt])
+  @@map("scans")
+}

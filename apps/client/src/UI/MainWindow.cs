@@ -138,6 +138,30 @@ public sealed class MainWindow : Window
     private readonly TextBlock _scannerStatusText = new() { Foreground = MutedBrush, FontSize = 12, TextWrapping = TextWrapping.Wrap, MaxLines = 3, TextTrimming = TextTrimming.CharacterEllipsis };
     private string? _scannerMessage;
 
+    private readonly AccountService _accountService;
+    private readonly TextBox _accountUsernameTextBox = new() { Watermark = "Username" };
+    private readonly TextBox _accountPasswordTextBox = new() { PasswordChar = '*', Watermark = "Password" };
+    private readonly Button _signInButton = new() { Content = "Sign in" };
+    private readonly Button _createAccountButton = new() { Content = "Create an account" };
+    private readonly Button _signOutButton = new() { Content = "Sign out" };
+    private readonly Button _openProfileButton = new() { Content = "Open my profile" };
+    private readonly TextBlock _accountSignedInText = new() { TextWrapping = TextWrapping.Wrap, VerticalAlignment = VerticalAlignment.Center };
+    private readonly TextBlock _accountStatusText = new() { TextWrapping = TextWrapping.Wrap, FontSize = 13 };
+    private readonly TextBox _signInServerTextBox = new() { Watermark = "e.g. http://localhost:3100" };
+    private readonly TextBlock _signInServerText = new()
+    {
+        Foreground = MutedBrush,
+        FontSize = 12,
+        VerticalAlignment = VerticalAlignment.Center,
+        TextTrimming = TextTrimming.CharacterEllipsis
+    };
+    private readonly Button _changeServerButton = new() { Content = "Change", FontSize = 12, Padding = new Thickness(8, 2) };
+    private readonly StackPanel _signInServerPanel = new() { Spacing = 6, IsVisible = false };
+    // The app is shown only to a signed-in player; otherwise the sign-in screen covers it.
+    private Control _appContent = null!;
+    private Control _signInScreen = null!;
+    private bool? _signedIn;
+    private bool _signingIn;
     private readonly TextBox _apiBaseUrlTextBox = new();
     private readonly TextBox _accessKeyTextBox = new() { PasswordChar = '*' };
     private readonly TextBlock _npcapStatusText = new() { TextWrapping = TextWrapping.Wrap, VerticalAlignment = VerticalAlignment.Center };
@@ -175,9 +199,11 @@ public sealed class MainWindow : Window
         PortalScanner portalScanner,
         PortalSyncService portalSync,
         RouteService routeService,
+        AccountService accountService,
         LogService logService,
         string? replayPath = null)
     {
+        _accountService = accountService;
         _settingsService = settingsService;
         _zoneCatalog = zoneCatalog;
         _mapTracker = mapTracker;
@@ -228,8 +254,11 @@ public sealed class MainWindow : Window
         _overlay.MapOptionsChanged += (_, _) => ApplyGraphOptions();
         ApplyGraphOptions();
         _mapSearch = new MapSearchModal(_portalSync.GetAllMapsAsync, OfflineMaps);
-        Content = new Grid { Children = { BuildContent(), _mapSearch } };
+        _appContent = BuildContent();
+        _signInScreen = BuildSignInScreen();
+        Content = new Grid { Children = { _appContent, _signInScreen, _mapSearch } };
         LoadSettingsIntoForm();
+        RefreshAccount();
         RefreshLogs();
 
         _navMapButton.Click += (_, _) => ShowMapPage();
@@ -240,6 +269,11 @@ public sealed class MainWindow : Window
         _collapseButton.Click += async (_, _) => await SetSidebarCollapsedAsync(!_settingsService.Current.SidebarCollapsed);
         KeyDown += (_, e) =>
         {
+            if (_signedIn != true)
+            {
+                return;
+            }
+
             if (e.KeyModifiers == KeyModifiers.Alt && e.Key is Key.Left or Key.Right && _activeNavButton == _navMapButton)
             {
                 Browse(e.Key == Key.Left ? (history, live) => history.Back(live) : (history, live) => history.Forward(live));
@@ -274,6 +308,43 @@ public sealed class MainWindow : Window
         _removePortalButton.Click += async (_, _) => await RemovePortalAsync();
         _installNpcapButton.Click += async (_, _) => await InstallNpcapAsync();
         _saveSettingsButton.Click += async (_, _) => await SaveSettingsAsync();
+        _signInButton.Click += async (_, _) => await SignInAsync();
+        _accountPasswordTextBox.KeyDown += async (_, e) =>
+        {
+            if (e.Key == Key.Enter)
+            {
+                await SignInAsync();
+            }
+        };
+        _signOutButton.Click += async (_, _) =>
+        {
+            await _accountService.SignOutAsync();
+            _accountStatusText.Text = "Signed out.";
+            _accountStatusText.Foreground = MutedBrush;
+            RefreshAccount();
+        };
+        _createAccountButton.Click += (_, _) => OpenWebPage("signup", (_signInServerTextBox.Text ?? "").Trim());
+        _changeServerButton.Click += (_, _) =>
+        {
+            _signInServerPanel.IsVisible = !_signInServerPanel.IsVisible;
+            if (_signInServerPanel.IsVisible)
+            {
+                _signInServerTextBox.Focus();
+            }
+        };
+        _signInServerTextBox.KeyDown += async (_, e) =>
+        {
+            if (e.Key == Key.Enter)
+            {
+                await SignInAsync();
+            }
+        };
+        _openProfileButton.Click += (_, _) => OpenWebPage($"u/{Uri.EscapeDataString(_accountService.Username ?? "")}");
+        _accountService.Changed += (_, _) => Dispatcher.UIThread.Post(() =>
+        {
+            RefreshAccount();
+            RefreshStatus();
+        });
         _graphView.MapClicked += (_, zoneId) => Browse((history, live) => history.Navigate(zoneId, live));
         _graphView.BackRequested += (_, _) => Browse((history, live) => history.Back(live));
         _graphView.ForwardRequested += (_, _) => Browse((history, live) => history.Forward(live));
@@ -331,9 +402,13 @@ public sealed class MainWindow : Window
             {
                 await _captureService.ReplayAsync(_replayPath);
             }
-            else if (_settingsService.Current.StartScannerOnLaunch && _captureService.IsNpcapInstalled())
+            else if (_signedIn == true && _settingsService.Current.StartScannerOnLaunch && _captureService.IsNpcapInstalled())
             {
                 await StartCaptureAsync();
+            }
+            else if (_signedIn != true)
+            {
+                _accountUsernameTextBox.Focus();
             }
         };
         Closed += (_, _) =>
@@ -846,6 +921,7 @@ public sealed class MainWindow : Window
             HorizontalAlignment = HorizontalAlignment.Left,
             Children =
             {
+                BuildAccountCard(),
                 Card(new StackPanel
                 {
                     Spacing = 10,
@@ -951,7 +1027,8 @@ public sealed class MainWindow : Window
         };
         _webText.Text = webText;
         _webDot.Fill = webBrush;
-        ToolTip.SetTip(_webRow, $"{webText}\n{_portalSync.LastApiError ?? _settingsService.Current.ApiBaseUrl}");
+        var account = _accountService.Username is { } username ? $"Signed in as {username}" : "Not signed in";
+        ToolTip.SetTip(_webRow, $"{webText} · {account}\n{_portalSync.LastApiError ?? _settingsService.Current.ApiBaseUrl}");
 
         _scannerStatusText.Text = status.IsCapturing
             ? $"{status.AlbionPackets:N0} Albion packets · {status.AdapterLabel}"
@@ -1587,6 +1664,11 @@ public sealed class MainWindow : Window
 
     private async Task StartCaptureAsync()
     {
+        if (_signedIn != true)
+        {
+            return;
+        }
+
         try
         {
             _scannerMessage = null;
@@ -1688,6 +1770,8 @@ public sealed class MainWindow : Window
         {
             ApiBaseUrl = url,
             AccessKey = _accessKeyTextBox.Text ?? "",
+            AccountToken = _settingsService.Current.AccountToken,
+            AccountUsername = _settingsService.Current.AccountUsername,
             StartScannerOnLaunch = _startOnLaunchCheckBox.IsChecked == true,
             ShareCharacterName = _shareCharacterCheckBox.IsChecked == true,
             ReadPortalTooltips = _readTooltipsCheckBox.IsChecked == true,
@@ -1702,6 +1786,269 @@ public sealed class MainWindow : Window
 
         _settingsStatusText.Text = "Saved.";
         _settingsStatusText.Foreground = SuccessBrush;
+    }
+
+    // The Settings card of the signed-in account.
+    private Control BuildAccountCard()
+    {
+        _signOutButton.Classes.Add("secondary");
+        _openProfileButton.Classes.Add("secondary");
+        return Card(new StackPanel
+        {
+            Spacing = 10,
+            Children =
+            {
+                SectionLabel("Account"),
+                new Grid
+                {
+                    ColumnDefinitions = new ColumnDefinitions("*,Auto,Auto"),
+                    Children =
+                    {
+                        WithColumn(_accountSignedInText, 0),
+                        WithColumn(_openProfileButton, 1, new Thickness(8, 0, 0, 0)),
+                        WithColumn(_signOutButton, 2, new Thickness(8, 0, 0, 0))
+                    }
+                }
+            }
+        });
+    }
+
+    // Shown instead of the app until the player signs in: every scan belongs to an account.
+    private Control BuildSignInScreen()
+    {
+        _signInButton.Classes.Add("primary");
+        _signInButton.HorizontalAlignment = HorizontalAlignment.Stretch;
+        _signInButton.HorizontalContentAlignment = HorizontalAlignment.Center;
+        _signInButton.Padding = new Thickness(12, 9);
+        _createAccountButton.Classes.Add("secondary");
+        _createAccountButton.HorizontalAlignment = HorizontalAlignment.Stretch;
+        _createAccountButton.HorizontalContentAlignment = HorizontalAlignment.Center;
+        _changeServerButton.Classes.Add("secondary");
+        _signInServerPanel.Children.Add(StackedField("Web app URL", _signInServerTextBox));
+
+        var titleBar = new Border
+        {
+            Background = BackgroundBrush,
+            Height = TitleBarHeight,
+            Padding = new Thickness(24, 0, 12, 0),
+            Child = new StackPanel
+            {
+                Orientation = Orientation.Horizontal,
+                Spacing = 2,
+                HorizontalAlignment = HorizontalAlignment.Right,
+                VerticalAlignment = VerticalAlignment.Center,
+                Children =
+                {
+                    WindowButton(Icons.Minimize, "Minimize", () => WindowState = WindowState.Minimized),
+                    WindowButton(Icons.Maximize, "Maximize or restore", ToggleMaximize),
+                    WindowButton(Icons.Close, "Close", Close, isClose: true)
+                }
+            }
+        };
+        MakeDragArea(titleBar);
+
+        var brand = new StackPanel
+        {
+            Orientation = Orientation.Horizontal,
+            Spacing = 12,
+            HorizontalAlignment = HorizontalAlignment.Center,
+            Children =
+            {
+                new Border
+                {
+                    Width = 36,
+                    Height = 36,
+                    CornerRadius = new CornerRadius(9),
+                    Background = Brush.Parse("#12343A"),
+                    VerticalAlignment = VerticalAlignment.Center,
+                    Child = new Ellipse { Width = 14, Height = 14, Fill = PrimaryBrush }
+                },
+                new TextBlock
+                {
+                    Text = "Albion Portaler",
+                    FontSize = 22,
+                    FontWeight = FontWeight.SemiBold,
+                    Foreground = TextBrush,
+                    VerticalAlignment = VerticalAlignment.Center
+                }
+            }
+        };
+
+        var intro = MutedText("Sign in to map portals. Your scans are credited to your account and show on your profile.");
+        intro.TextAlignment = TextAlignment.Center;
+
+        var serverRow = new Grid
+        {
+            ColumnDefinitions = new ColumnDefinitions("*,Auto"),
+            Children = { WithColumn(_signInServerText, 0), WithColumn(_changeServerButton, 1, new Thickness(8, 0, 0, 0)) }
+        };
+
+        var form = Card(new StackPanel
+        {
+            Spacing = 12,
+            Children =
+            {
+                new TextBlock { Text = "Sign in", FontSize = 18, FontWeight = FontWeight.SemiBold, Foreground = TextBrush },
+                StackedField("Username", _accountUsernameTextBox),
+                StackedField("Password", _accountPasswordTextBox),
+                _accountStatusText,
+                _signInButton,
+                serverRow,
+                _signInServerPanel
+            }
+        });
+
+        var noAccount = MutedText("No account yet?");
+        noAccount.HorizontalAlignment = HorizontalAlignment.Center;
+
+        var column = new StackPanel
+        {
+            Width = 380,
+            Spacing = 20,
+            Margin = new Thickness(0, 0, 0, TitleBarHeight),
+            HorizontalAlignment = HorizontalAlignment.Center,
+            VerticalAlignment = VerticalAlignment.Center,
+            Children =
+            {
+                brand,
+                intro,
+                form,
+                new StackPanel { Spacing = 8, Children = { noAccount, _createAccountButton } }
+            }
+        };
+
+        return new DockPanel
+        {
+            Background = BackgroundBrush,
+            Children = { Docked(titleBar, Dock.Top), new ScrollViewer { Content = column } }
+        };
+    }
+
+    private void RefreshAccount()
+    {
+        var username = _accountService.Username;
+        var signedIn = username is not null;
+        _accountSignedInText.Text = $"Signed in as {username}. Your scans are credited to this account.";
+        _signInButton.IsEnabled = !_signingIn;
+        _signInButton.Content = _signingIn ? "Signing in…" : "Sign in";
+        _signInServerText.Text = $"Server: {_settingsService.Current.ApiBaseUrl}";
+        if (_accountService.SessionExpired && !signedIn)
+        {
+            _accountStatusText.Text = "Your session expired. Sign in again.";
+            _accountStatusText.Foreground = WarningBrush;
+        }
+
+        _accountStatusText.IsVisible = !string.IsNullOrEmpty(_accountStatusText.Text);
+
+        if (_signedIn == signedIn)
+        {
+            return;
+        }
+
+        var wasSignedOut = _signedIn == false;
+        _signedIn = signedIn;
+        _appContent.IsVisible = signedIn;
+        _signInScreen.IsVisible = !signedIn;
+        if (!signedIn)
+        {
+            // Signed out or expired: nothing is scanned until the player signs in again.
+            _mapSearch.Close();
+            _signInServerTextBox.Text = _settingsService.Current.ApiBaseUrl;
+            if (_captureService.GetStatus().IsCapturing)
+            {
+                _ = StopCaptureAsync();
+            }
+
+            if (IsVisible)
+            {
+                _accountUsernameTextBox.Focus();
+            }
+        }
+        else if (wasSignedOut)
+        {
+            // Signed in from the sign-in screen: the app opens now.
+            _accountStatusText.Text = "";
+            _signInServerPanel.IsVisible = false;
+            _apiBaseUrlTextBox.Text = _settingsService.Current.ApiBaseUrl;
+            ShowMapPage();
+            if (_settingsService.Current.StartScannerOnLaunch && _captureService.IsNpcapInstalled() && !_captureService.GetStatus().IsCapturing)
+            {
+                _ = StartCaptureAsync();
+            }
+        }
+    }
+
+    private async Task SignInAsync()
+    {
+        var username = (_accountUsernameTextBox.Text ?? "").Trim();
+        var password = _accountPasswordTextBox.Text ?? "";
+        var url = (_signInServerTextBox.Text ?? "").Trim().TrimEnd('/');
+        if (_signingIn)
+        {
+            return;
+        }
+
+        if (username.Length == 0 || password.Length == 0)
+        {
+            ShowSignInError("Enter your username and password.");
+            return;
+        }
+
+        if (!Uri.TryCreate(url, UriKind.Absolute, out var uri) || (uri.Scheme != Uri.UriSchemeHttp && uri.Scheme != Uri.UriSchemeHttps))
+        {
+            _signInServerPanel.IsVisible = true;
+            ShowSignInError("Enter the web app URL, e.g. http://localhost:3100");
+            return;
+        }
+
+        _signingIn = true;
+        _accountStatusText.Text = "";
+        RefreshAccount();
+        try
+        {
+            await _accountService.SignInAsync(url, username, password);
+            _accountPasswordTextBox.Text = "";
+        }
+        catch (ApiClientException exception)
+        {
+            _accountStatusText.Text = exception.StatusCode switch
+            {
+                401 => "Wrong username or password.",
+                null => $"Cannot reach {url}. Check the server address.",
+                _ => exception.Message
+            };
+            _accountStatusText.Foreground = DangerBrush;
+        }
+        finally
+        {
+            _signingIn = false;
+            RefreshAccount();
+        }
+    }
+
+    private void ShowSignInError(string message)
+    {
+        _accountStatusText.Text = message;
+        _accountStatusText.Foreground = DangerBrush;
+        RefreshAccount();
+    }
+
+    // A page of the web app in the default browser, e.g. "signup".
+    private void OpenWebPage(string path, string? baseUrl = null)
+    {
+        // Only a web address is handed to the shell, never a typed path or command.
+        var root = Uri.TryCreate(baseUrl, UriKind.Absolute, out var uri) && (uri.Scheme == Uri.UriSchemeHttp || uri.Scheme == Uri.UriSchemeHttps)
+            ? baseUrl!
+            : _settingsService.Current.ApiBaseUrl;
+        var url = $"{root.TrimEnd('/')}/{path}";
+        try
+        {
+            Process.Start(new ProcessStartInfo { FileName = url, UseShellExecute = true });
+        }
+        catch (Exception exception)
+        {
+            _logService.Warning($"Could not open {url}: {exception.Message}");
+        }
     }
 
     private void RefreshLogs()
@@ -1855,6 +2202,17 @@ public sealed class MainWindow : Window
         card.BorderThickness = new Thickness(1);
         card.CornerRadius = new CornerRadius(8);
         card.Padding = new Thickness(16);
+    }
+
+    // A label above its input, for narrow forms like the sign-in screen.
+    private static Control StackedField(string label, Control input)
+    {
+        input.HorizontalAlignment = HorizontalAlignment.Stretch;
+        return new StackPanel
+        {
+            Spacing = 6,
+            Children = { new TextBlock { Text = label, Foreground = TextBrush, FontWeight = FontWeight.SemiBold }, input }
+        };
     }
 
     private static Control FormField(string label, Control input)

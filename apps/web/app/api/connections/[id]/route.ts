@@ -1,5 +1,5 @@
 import { NextResponse, type NextRequest } from "next/server";
-import { isAuthorized } from "@/lib/auth";
+import { authorize } from "@/lib/auth";
 import { deleteConnection, updateConnection } from "@/lib/connections";
 import { errorResponse, readJsonObject, readSize, readTimeLeftMinutes, unauthorized } from "@/lib/http";
 
@@ -9,7 +9,7 @@ const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const notFound = () => errorResponse(404, "Portal not found.");
 
 export async function PATCH(request: NextRequest, { params }: Context) {
-  if (!isAuthorized(request)) return unauthorized();
+  if (!(await authorize(request)).ok) return unauthorized();
 
   const { id } = await params;
   if (!UUID.test(id)) return notFound();
@@ -29,7 +29,7 @@ export async function PATCH(request: NextRequest, { params }: Context) {
 }
 
 export async function DELETE(request: NextRequest, { params }: Context) {
-  if (!isAuthorized(request)) return unauthorized();
+  if (!(await authorize(request)).ok) return unauthorized();
 
   const { id } = await params;
   const result = UUID.test(id) ? await deleteConnection(id) : "not-found";

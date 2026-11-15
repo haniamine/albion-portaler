@@ -13,6 +13,7 @@ namespace AlbionPortaler.Client;
 public sealed class App : Application
 {
     private ApiClient? _apiClient;
+    private AccountService? _accountService;
     private CaptureService? _captureService;
     private PortalScanner? _portalScanner;
     private PortalSyncService? _portalSyncService;
@@ -47,6 +48,8 @@ public sealed class App : Application
             var mapTracker = new MapTracker();
             var mapHistory = new MapHistoryService(mapTracker, _logService);
             _apiClient = new ApiClient();
+            _accountService = new AccountService(settingsService, _apiClient, _logService);
+            _accountService.Start();
             _portalScanner = new PortalScanner(zoneCatalog, mapTracker, _logService);
             _captureService = new CaptureService(settingsService, mapTracker, _logService);
             _portalSyncService = new PortalSyncService(settingsService, _apiClient, zoneCatalog, mapTracker, _portalScanner, _logService);
@@ -73,6 +76,7 @@ public sealed class App : Application
                 _portalScanner,
                 _portalSyncService,
                 routeService,
+                _accountService,
                 _logService,
                 replayPath);
 
@@ -83,6 +87,7 @@ public sealed class App : Application
                 _minimapScanner?.Dispose();
                 _portalSyncService?.Dispose();
                 _portalScanner?.Dispose();
+                _accountService?.Dispose();
                 _apiClient?.Dispose();
                 _logService?.Dispose();
             };

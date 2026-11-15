@@ -1,5 +1,5 @@
 import { NextResponse, type NextRequest } from "next/server";
-import { isAuthorized } from "@/lib/auth";
+import { authorize } from "@/lib/auth";
 import { listActiveConnections } from "@/lib/connections";
 import { errorResponse, readZoneId, unauthorized } from "@/lib/http";
 import { listMaps } from "@/lib/maps";
@@ -18,7 +18,7 @@ export const dynamic = "force-dynamic";
 // party (2, 7 or 20), minLeft (minutes a portal must stay open, 10 by default).
 // A map that leads nowhere, or is not on the map, gets an empty list.
 export async function GET(request: NextRequest) {
-  if (!isAuthorized(request)) return unauthorized();
+  if (!(await authorize(request)).ok) return unauthorized();
 
   const params = request.nextUrl.searchParams;
   const fromId = readZoneId(params.get("from"));

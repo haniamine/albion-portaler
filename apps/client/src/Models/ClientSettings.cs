@@ -5,6 +5,11 @@ public sealed class ClientSettings
     public string ApiBaseUrl { get; set; } = "http://localhost:3100";
     public string AccessKey { get; set; } = "";
 
+    // The player's account on the web app (AccountService): the token from
+    // POST /api/auth/client, sent instead of the access key. Empty when signed out.
+    public string AccountToken { get; set; } = "";
+    public string AccountUsername { get; set; } = "";
+
     public bool StartScannerOnLaunch { get; set; } = true;
     public bool ShareCharacterName { get; set; } = true;
 

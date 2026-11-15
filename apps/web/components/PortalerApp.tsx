@@ -6,7 +6,7 @@ import { findRoutes, readRouteParams, routeParams } from "@/lib/route";
 import { DEFAULT_ROUTE_FORM, formToQuery, hasRouteQuery, queryToForm, type RouteForm } from "@/lib/route-form";
 import type { ConnectionDto, UnknownPortalDto } from "@/lib/types";
 import type { PortalSize, Zone } from "@/lib/zone-colors";
-import AppShell from "./AppShell";
+import { HeaderSlot, useShell } from "./AppShell";
 import { ZoneInput } from "./controls";
 import ExitPanel from "./ExitPanel";
 import Legend from "./Legend";
@@ -32,13 +32,13 @@ export default function PortalerApp() {
   const [zoneList, setZoneList] = useState<Zone[]>([]);
   const [connections, setConnections] = useState<ConnectionDto[]>([]);
   const [unknownPortals, setUnknownPortals] = useState<UnknownPortalDto[]>([]);
+  const { routeOpen, setRouteOpen } = useShell();
   const [loaded, setLoaded] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [clockOffset, setClockOffset] = useState(0);
   const [selection, setSelection] = useState<Selection>(null);
   const [focus, setFocus] = useState<{ zoneId: string; nonce: number } | null>(null);
   const [homeZoneId, setHomeZoneId] = useState<string | null>(null);
-  const [routeOpen, setRouteOpen] = useState(false);
   const [routeFromId, setRouteFromId] = useState<string | null>(null);
   const [routeForm, setRouteForm] = useState<RouteForm>(DEFAULT_ROUTE_FORM);
   const [routeTargetId, setRouteTargetId] = useState<string | null>(null);
@@ -96,17 +96,11 @@ export default function PortalerApp() {
     };
   }, [refresh]);
 
-  // "Show on map" from the map search opens /?zone=<id> with that map selected, a shared
-  // route link opens /?from=<id>&kinds=… (the parameters of /api/route), and Route in the
-  // sidebar of the other pages opens /?route=1.
+  // "Show on map" from the map search opens /?zone=<id> with that map selected, and a
+  // shared route link opens /?from=<id>&kinds=… (the parameters of /api/route).
   useEffect(() => {
     if (zoneList.length === 0) return;
     const url = new URL(window.location.href);
-    if (url.searchParams.has("route")) {
-      url.searchParams.delete("route");
-      window.history.replaceState(null, "", url);
-      setRouteOpen(true);
-    }
     const fromId = url.searchParams.get("from");
     if (fromId) {
       const query = readRouteParams(url.searchParams);
@@ -127,7 +121,7 @@ export default function PortalerApp() {
       setSelection({ kind: "zone", id: zoneId });
       setFocus({ zoneId, nonce: Date.now() });
     }
-  }, [zoneList]);
+  }, [zoneList, setRouteOpen]);
 
   // Routes are computed here, in the browser, from the exits and portals on the map.
   const routes = useMemo(() => {
@@ -194,142 +188,139 @@ export default function PortalerApp() {
     setSelection(null);
   };
 
-  const toggleRoute = () => {
-    // Starts from the selected map when none was picked yet.
-    if (!routeOpen && !routeFromId && selection?.kind === "zone") setRouteFromId(selection.id);
-    setRouteOpen(!routeOpen);
-  };
+  // Opened from the sidebar: starts from the selected map when none was picked yet.
+  useEffect(() => {
+    if (routeOpen && !routeFromId && selection?.kind === "zone") setRouteFromId(selection.id);
+  }, [routeOpen, routeFromId, selection]);
 
   const panelOpen =
     routeOpen || Boolean(selectedUnknown) || Boolean(selectedConnection) || selection?.kind === "zone";
 
   return (
-    <AppShell page="map" routeOpen={routeOpen} onToggleRoute={toggleRoute}>
-      <div className="flex h-full flex-col">
-        <header className="flex flex-wrap items-center gap-x-6 gap-y-2 border-b border-line bg-ink-900 px-4 py-2.5">
-          <div className="w-full max-w-xs">
-            <ZoneInput
-              zones={graphZones}
-              value={null}
-              onChange={(zoneId) => zoneId && selectZone(zoneId)}
-              placeholder="Find a zone on the map…"
-            />
-          </div>
-          <p className="text-sm text-mute">
-            <span className="text-text">{portals.length}</span> portals ·{" "}
-            <span className="text-text">{exitCount}</span> exits ·{" "}
-            <span className="text-text">{graphZones.length}</span> zones ·{" "}
-            <span className="text-text">{roadCount}</span> roads
-          </p>
-          <div className="ml-auto flex items-center gap-3 text-sm">
-            {error ? <span className="text-red-300">{error}</span> : null}
-            {homeZoneId && graphZones.some((zone) => zone.id === homeZoneId) ? (
-              <button type="button" onClick={() => selectZone(homeZoneId)} className="text-purple-300 hover:underline">
-                Go home
-              </button>
-            ) : null}
-            <button type="button" onClick={refresh} className="text-mute hover:text-text">
-              Refresh
-            </button>
-          </div>
-        </header>
-
-        <div className="flex min-h-0 flex-1 flex-col lg:flex-row">
-          <main className="relative min-h-115 flex-1 overflow-hidden">
-            <PortalGraph
-              zones={zones}
-              connections={connections}
-              unknownPortals={unknownPortals}
-              now={now}
-              selection={selection}
-              homeZoneId={homeZoneId}
-              focus={focus}
-              route={graphRoute}
-              onSelect={setSelection}
-            />
-            <Legend />
-            {loaded && portals.length === 0 && unknownPortals.length === 0 ? (
-              <div className="pointer-events-none absolute left-3 top-3 max-w-xs rounded-lg border border-line bg-ink-900/90 px-3 py-2 text-sm text-mute">
-                <p className="text-text">No open portals yet</p>
-                The open world and its static exits are always shown. Walk through a Roads portal with the client to
-                add one.
-              </div>
-            ) : null}
-          </main>
-
-          {panelOpen ? (
-            <aside className="w-full shrink-0 overflow-y-auto border-t border-line bg-ink-900 lg:w-95 lg:border-l lg:border-t-0">
-              {routeOpen ? (
-                <RoutePanel
-                  zones={zones}
-                  routableZones={graphZones}
-                  now={now}
-                  fromId={routeFromId}
-                  selectedZoneId={selection?.kind === "zone" ? selection.id : null}
-                  form={routeForm}
-                  routes={routes}
-                  selectedTargetId={shownRoute?.targetId ?? null}
-                  onFromChange={openRouteFrom}
-                  onFormChange={(form) => {
-                    setRouteForm(form);
-                    setRouteTargetId(null);
-                  }}
-                  onSelectRoute={setRouteTargetId}
-                  onSelectZone={selectZone}
-                  shareUrl={shareUrl}
-                  onClose={() => setRouteOpen(false)}
-                />
-              ) : null}
-              {selectedUnknown ? (
-                <UnknownPortalPanel
-                  portal={selectedUnknown}
-                  zones={zones}
-                  now={now}
-                  onSelectZone={selectZone}
-                  onDelete={() => removeUnknown(selectedUnknown.id)}
-                />
-              ) : selectedConnection?.kind === "exit" ? (
-                <ExitPanel
-                  connection={selectedConnection}
-                  zones={zones}
-                  now={now}
-                  onSelectZone={selectZone}
-                  onDelete={() => removeConnection(selectedConnection.id)}
-                />
-              ) : selectedConnection ? (
-                <PortalEditor
-                  connection={selectedConnection}
-                  zones={zones}
-                  now={now}
-                  onSelectZone={selectZone}
-                  onSave={async (changes: { size?: PortalSize | null; timeLeftMinutes?: number }) => {
-                    const { connection } = await api.updateConnection(selectedConnection.id, changes);
-                    replaceConnection(connection);
-                  }}
-                  onDelete={() => removeConnection(selectedConnection.id)}
-                />
-              ) : selection?.kind === "zone" ? (
-                <ZonePanel
-                  zoneId={selection.id}
-                  zones={zones}
-                  connections={connections}
-                  unknownPortals={unknownPortals}
-                  now={now}
-                  isHome={homeZoneId === selection.id}
-                  onToggleHome={() => toggleHome(selection.id)}
-                  onRouteFrom={() => openRouteFrom(selection.id)}
-                  onSelectConnection={(id) => setSelection({ kind: "connection", id })}
-                  onSelectUnknown={(id) => setSelection({ kind: "unknown", id })}
-                  onSaveMap={async (changes) => {
-                    const { map } = await api.updateMap(selection.id, changes);
-                    setZoneList((list) => list.map((zone) => (zone.id === map.id ? map : zone)));
-                  }}
-                />
-              ) : null}
-            </aside>
-          ) : null}
+    <div className="flex h-full flex-col">
+      <HeaderSlot>
+        <div className="w-full max-w-xs">
+          <ZoneInput
+            zones={graphZones}
+            value={null}
+            onChange={(zoneId) => zoneId && selectZone(zoneId)}
+            placeholder="Find a zone on the map…"
+          />
         </div>
+        <p className="hidden truncate text-sm text-mute xl:block">
+          <span className="text-text">{portals.length}</span> portals ·{" "}
+          <span className="text-text">{exitCount}</span> exits ·{" "}
+          <span className="text-text">{graphZones.length}</span> zones ·{" "}
+          <span className="text-text">{roadCount}</span> roads
+        </p>
+        <div className="ml-auto flex items-center gap-3 text-sm">
+          {error ? <span className="text-red-300">{error}</span> : null}
+          {homeZoneId && graphZones.some((zone) => zone.id === homeZoneId) ? (
+            <button type="button" onClick={() => selectZone(homeZoneId)} className="text-purple-300 hover:underline">
+              Go home
+            </button>
+          ) : null}
+          <button type="button" onClick={refresh} className="text-mute hover:text-text">
+            Refresh
+          </button>
+        </div>
+      </HeaderSlot>
+
+      <div className="flex min-h-0 flex-1 flex-col lg:flex-row">
+        <main className="relative min-h-115 flex-1 overflow-hidden">
+          <PortalGraph
+            zones={zones}
+            connections={connections}
+            unknownPortals={unknownPortals}
+            now={now}
+            selection={selection}
+            homeZoneId={homeZoneId}
+            focus={focus}
+            route={graphRoute}
+            onSelect={setSelection}
+          />
+          <Legend />
+          {loaded && portals.length === 0 && unknownPortals.length === 0 ? (
+            <div className="pointer-events-none absolute left-3 top-3 max-w-xs rounded-lg border border-line bg-ink-900/90 px-3 py-2 text-sm text-mute">
+              <p className="text-text">No open portals yet</p>
+              The open world and its static exits are always shown. Walk through a Roads portal with the client to
+              add one.
+            </div>
+          ) : null}
+        </main>
+
+        {panelOpen ? (
+          <aside className="w-full shrink-0 overflow-y-auto border-t border-line bg-ink-900 lg:w-95 lg:border-l lg:border-t-0">
+            {routeOpen ? (
+              <RoutePanel
+                zones={zones}
+                routableZones={graphZones}
+                now={now}
+                fromId={routeFromId}
+                selectedZoneId={selection?.kind === "zone" ? selection.id : null}
+                form={routeForm}
+                routes={routes}
+                selectedTargetId={shownRoute?.targetId ?? null}
+                onFromChange={openRouteFrom}
+                onFormChange={(form) => {
+                  setRouteForm(form);
+                  setRouteTargetId(null);
+                }}
+                onSelectRoute={setRouteTargetId}
+                onSelectZone={selectZone}
+                shareUrl={shareUrl}
+                onClose={() => setRouteOpen(false)}
+              />
+            ) : null}
+            {selectedUnknown ? (
+              <UnknownPortalPanel
+                portal={selectedUnknown}
+                zones={zones}
+                now={now}
+                onSelectZone={selectZone}
+                onDelete={() => removeUnknown(selectedUnknown.id)}
+              />
+            ) : selectedConnection?.kind === "exit" ? (
+              <ExitPanel
+                connection={selectedConnection}
+                zones={zones}
+                now={now}
+                onSelectZone={selectZone}
+                onDelete={() => removeConnection(selectedConnection.id)}
+              />
+            ) : selectedConnection ? (
+              <PortalEditor
+                connection={selectedConnection}
+                zones={zones}
+                now={now}
+                onSelectZone={selectZone}
+                onSave={async (changes: { size?: PortalSize | null; timeLeftMinutes?: number }) => {
+                  const { connection } = await api.updateConnection(selectedConnection.id, changes);
+                  replaceConnection(connection);
+                }}
+                onDelete={() => removeConnection(selectedConnection.id)}
+              />
+            ) : selection?.kind === "zone" ? (
+              <ZonePanel
+                zoneId={selection.id}
+                zones={zones}
+                connections={connections}
+                unknownPortals={unknownPortals}
+                now={now}
+                isHome={homeZoneId === selection.id}
+                onToggleHome={() => toggleHome(selection.id)}
+                onRouteFrom={() => openRouteFrom(selection.id)}
+                onSelectConnection={(id) => setSelection({ kind: "connection", id })}
+                onSelectUnknown={(id) => setSelection({ kind: "unknown", id })}
+                onSaveMap={async (changes) => {
+                  const { map } = await api.updateMap(selection.id, changes);
+                  setZoneList((list) => list.map((zone) => (zone.id === map.id ? map : zone)));
+                }}
+              />
+            ) : null}
+          </aside>
+        ) : null}
       </div>
-    </AppShell>
+    </div>
   );
 }

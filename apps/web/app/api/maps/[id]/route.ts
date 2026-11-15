@@ -1,5 +1,5 @@
 import { NextResponse, type NextRequest } from "next/server";
-import { isAuthorized } from "@/lib/auth";
+import { authorize } from "@/lib/auth";
 import { errorResponse, readCounts, readJsonObject, readName, readTier, readZoneId, unauthorized } from "@/lib/http";
 import { updateMap, type MapChanges } from "@/lib/maps";
 import { CHEST_RARITIES, DEN_KINDS, RESOURCE_TYPES, ZONE_QUALITIES, type ZoneResource } from "@/lib/zone-colors";
@@ -37,7 +37,8 @@ const FIELDS: { [K in keyof MapChanges]-?: (value: unknown) => MapChanges[K] | u
 };
 
 export async function PATCH(request: NextRequest, { params }: Context) {
-  if (!isAuthorized(request)) return unauthorized();
+  const { ok, user } = await authorize(request);
+  if (!ok) return unauthorized();
 
   const mapId = readZoneId((await params).id);
   const zone = mapId ? getZone(mapId) : undefined;
@@ -56,6 +57,6 @@ export async function PATCH(request: NextRequest, { params }: Context) {
     return errorResponse(400, "Expected tier, quality, resources, dens, chests and/or gathering (null resets to game data).");
   }
 
-  const map = await updateMap(mapId, changes as MapChanges, readName(body?.updatedBy) ?? "web");
+  const map = await updateMap(mapId, changes as MapChanges, user?.username ?? readName(body?.updatedBy) ?? "web");
   return map ? NextResponse.json({ map }) : errorResponse(404, "Map not found.");
 }

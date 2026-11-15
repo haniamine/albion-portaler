@@ -61,6 +61,8 @@ public sealed class SettingsService
             ? "http://localhost:3100"
             : settings.ApiBaseUrl.Trim().TrimEnd('/');
         settings.AccessKey = settings.AccessKey.Trim();
+        settings.AccountToken = (settings.AccountToken ?? "").Trim();
+        settings.AccountUsername = settings.AccountToken.Length > 0 ? (settings.AccountUsername ?? "").Trim() : "";
 
         var overlay = settings.Overlay ??= new OverlaySettings();
         overlay.Hotkey = GlobalHotkey.TryParse(overlay.Hotkey, out _, out _) ? overlay.Hotkey : new OverlaySettings().Hotkey;

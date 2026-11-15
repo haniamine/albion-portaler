@@ -7,6 +7,9 @@ export function errorResponse(status: number, error: string) {
 
 export const unauthorized = () => errorResponse(401, "Missing or invalid access key.");
 
+// The desktop client reports scans only for a signed-in player.
+export const signInRequired = () => errorResponse(401, "Sign in to the desktop client to send scans.");
+
 export async function readJsonObject(request: Request): Promise<Record<string, unknown> | null> {
   try {
     const body: unknown = await request.json();

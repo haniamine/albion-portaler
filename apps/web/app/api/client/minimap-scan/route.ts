@@ -1,5 +1,5 @@
 import { NextResponse, type NextRequest } from "next/server";
-import { isAuthorized } from "@/lib/auth";
+import { authorize } from "@/lib/auth";
 import {
   errorResponse,
   readDate,
@@ -7,8 +7,9 @@ import {
   readName,
   readSize,
   readZoneId,
-  unauthorized
+  signInRequired
 } from "@/lib/http";
+import { recordScans } from "@/lib/scans";
 import { recordMinimapScan } from "@/lib/unknown-portals";
 
 const MAX_ICONS = 20;
@@ -17,7 +18,8 @@ const MAX_ICONS = 20;
 // of its minimap (or counts them in the traffic): { zoneId, observedAt, character, portals: [{ size }] }.
 // Portals not matched to a known portal of the map become "????" portals.
 export async function POST(request: NextRequest) {
-  if (!isAuthorized(request)) return unauthorized();
+  const { user } = await authorize(request);
+  if (!user) return signInRequired();
 
   const body = await readJsonObject(request);
   const zoneId = readZoneId(body?.zoneId);
@@ -31,13 +33,16 @@ export async function POST(request: NextRequest) {
     return { size: readSize(item.size) ?? null };
   });
 
-  const unknownPortals = await recordMinimapScan({
-    zoneId,
-    icons,
-    observedAt: readDate(body?.observedAt),
-    reportedBy: readName(body?.character)
-  });
+  const observedAt = readDate(body?.observedAt);
+  const character = readName(body?.character);
+  const unknownPortals = await recordMinimapScan({ zoneId, icons, observedAt, reportedBy: character });
   if (!unknownPortals) return errorResponse(400, "Roads portals only open in roads and open-world zones.");
+
+  await recordScans([{ kind: "minimap", mapId: zoneId, portalCount: icons.length }], {
+    userId: user.id,
+    character,
+    observedAt
+  });
 
   return NextResponse.json({ zoneId, unknownPortals });
 }

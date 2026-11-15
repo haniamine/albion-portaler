@@ -10,6 +10,29 @@ public sealed class ApiClient : IDisposable
 {
     private readonly HttpClient _httpClient = new() { Timeout = TimeSpan.FromSeconds(10) };
 
+    // Raised on any thread when the web app refuses a request made with the account token
+    // (it expired, or the player signed out from the website).
+    public event EventHandler? AccountRejected;
+
+    // Signs the client in to the player's account: the token goes in ClientSettings.AccountToken.
+    public Task<AccountSession> SignInAsync(ClientSettings settings, string username, string password, CancellationToken cancellationToken = default)
+    {
+        return SendAsync<AccountSession>(settings, HttpMethod.Post, "api/auth/client", new { username, password }, cancellationToken);
+    }
+
+    // Forgets the account token on the web app.
+    public async Task SignOutAsync(ClientSettings settings, CancellationToken cancellationToken = default)
+    {
+        await SendAsync<JsonElement>(settings, HttpMethod.Delete, "api/auth/client", body: null, cancellationToken);
+    }
+
+    // The account the token belongs to; null when it expired or was revoked.
+    public async Task<string?> GetAccountUsernameAsync(ClientSettings settings, CancellationToken cancellationToken = default)
+    {
+        var response = await SendAsync<AccountResponse>(settings, HttpMethod.Get, "api/auth/me", body: null, cancellationToken);
+        return response.User?.Username;
+    }
+
     public async Task<bool> CheckHealthAsync(ClientSettings settings, CancellationToken cancellationToken = default)
     {
         try
@@ -130,9 +153,11 @@ public sealed class ApiClient : IDisposable
         CancellationToken cancellationToken)
     {
         using var request = new HttpRequestMessage(method, BuildUri(settings, path));
-        if (!string.IsNullOrWhiteSpace(settings.AccessKey))
+        // A signed-in player's token also opens a site locked with an access key.
+        var bearer = !string.IsNullOrWhiteSpace(settings.AccountToken) ? settings.AccountToken : settings.AccessKey;
+        if (!string.IsNullOrWhiteSpace(bearer))
         {
-            request.Headers.Authorization = new AuthenticationHeaderValue("Bearer", settings.AccessKey);
+            request.Headers.Authorization = new AuthenticationHeaderValue("Bearer", bearer);
         }
 
         if (body is not null)
@@ -156,6 +181,13 @@ public sealed class ApiClient : IDisposable
             var text = await response.Content.ReadAsStringAsync(cancellationToken);
             if (!response.IsSuccessStatusCode)
             {
+                if (response.StatusCode == System.Net.HttpStatusCode.Unauthorized
+                    && !string.IsNullOrWhiteSpace(settings.AccountToken)
+                    && !path.StartsWith("api/auth/", StringComparison.Ordinal))
+                {
+                    AccountRejected?.Invoke(this, EventArgs.Empty);
+                }
+
                 throw new ApiClientException($"Web app returned HTTP {(int)response.StatusCode}: {ReadError(text)}", (int)response.StatusCode);
             }
 
@@ -191,6 +223,16 @@ public sealed class ApiClient : IDisposable
     public void Dispose()
     {
         _httpClient.Dispose();
+    }
+
+    private sealed class AccountResponse
+    {
+        public AccountUser? User { get; init; }
+    }
+
+    private sealed class AccountUser
+    {
+        public string Username { get; init; } = "";
     }
 
     private sealed class MapsEnvelope

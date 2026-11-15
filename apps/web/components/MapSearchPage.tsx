@@ -6,7 +6,6 @@ import { api } from "@/lib/api-client";
 import { highlightParts, MIN_QUERY_LETTERS, searchMaps, searchTerms } from "@/lib/map-search";
 import { hasBlackZoneQuality, ZONE_STYLES, type Zone, type ZoneColor } from "@/lib/zone-colors";
 import { ZoneDot } from "./controls";
-import AppShell from "./AppShell";
 import MapContentsIcons from "./MapContentsIcons";
 
 const MAX_RESULTS = 60;
@@ -213,72 +212,69 @@ export default function MapSearchPage() {
   };
 
   return (
-    <AppShell page="maps">
+    <main className="mx-auto max-w-6xl px-4 py-10">
+      <div className="mb-8 text-center">
+        <h1 className="text-4xl font-bold tracking-wide">Map search</h1>
+        <p className="mt-2 text-sm text-mute">
+          Every word must be in the map name, in any order: <span className="text-text">ce av</span> finds{" "}
+          <span className="text-text">Cetitos-Avixnum</span>. Words can be regular expressions.
+        </p>
+      </div>
 
-      <main className="mx-auto max-w-6xl px-4 py-10">
-        <div className="mb-8 text-center">
-          <h1 className="text-4xl font-bold tracking-wide">Map search</h1>
-          <p className="mt-2 text-sm text-mute">
-            Every word must be in the map name, in any order: <span className="text-text">ce av</span> finds{" "}
-            <span className="text-text">Cetitos-Avixnum</span>. Words can be regular expressions.
-          </p>
+      <form
+        onSubmit={(event) => event.preventDefault()}
+        className="rounded-2xl border border-line bg-ink-900 p-5"
+      >
+        <div className="flex items-center gap-2 rounded-xl border border-line bg-ink-950 px-4 focus-within:border-brand focus-within:shadow-[0_0_0_3px_rgb(45_212_191/0.15)]">
+          <svg viewBox="0 0 24 24" className="size-5 shrink-0 text-mute" fill="none" stroke="currentColor" strokeWidth="2">
+            <circle cx="11" cy="11" r="7" />
+            <path d="m20 20-3.5-3.5" />
+          </svg>
+          <input
+            ref={inputRef}
+            autoFocus
+            value={query}
+            onChange={(event) => setQuery(event.target.value)}
+            onKeyDown={(event) => event.key === "Escape" && clear()}
+            placeholder='e.g. "Cetitos Avixnum" or "ce av"'
+            aria-label="Search maps by name"
+            className="h-14 min-w-0 flex-1 bg-transparent text-lg outline-none placeholder:text-mute/60"
+          />
+          {query ? (
+            <button type="button" onClick={clear} className="rounded-md px-2 py-1 text-sm text-mute hover:text-text">
+              Clear
+            </button>
+          ) : null}
+          {types.length > 1 ? <TypeFilter types={types} hidden={hiddenTypes} onChange={changeHiddenTypes} /> : null}
         </div>
+        <p className="mt-3 text-sm text-mute">
+          {error ? (
+            <span className="text-red-300">{error}</span>
+          ) : !shownMaps ? (
+            "Loading maps…"
+          ) : shownMaps.length === 0 ? (
+            "Every map type is unticked: pick at least one on the right."
+          ) : !results ? (
+            `Type at least ${MIN_QUERY_LETTERS} letters to search ${shownMaps.length} maps.`
+          ) : results.length === 0 ? (
+            hiddenTypes.size > 0
+              ? "No map of the ticked types has all these words in its name."
+              : "No map has all these words in its name."
+          ) : results.length > MAX_RESULTS ? (
+            `${results.length} maps, showing the first ${MAX_RESULTS}: add a word to narrow it down.`
+          ) : (
+            `${results.length} map${results.length > 1 ? "s" : ""}`
+          )}
+        </p>
+      </form>
 
-        <form
-          onSubmit={(event) => event.preventDefault()}
-          className="rounded-2xl border border-line bg-ink-900 p-5"
-        >
-          <div className="flex items-center gap-2 rounded-xl border border-line bg-ink-950 px-4 focus-within:border-brand focus-within:shadow-[0_0_0_3px_rgb(45_212_191/0.15)]">
-            <svg viewBox="0 0 24 24" className="size-5 shrink-0 text-mute" fill="none" stroke="currentColor" strokeWidth="2">
-              <circle cx="11" cy="11" r="7" />
-              <path d="m20 20-3.5-3.5" />
-            </svg>
-            <input
-              ref={inputRef}
-              autoFocus
-              value={query}
-              onChange={(event) => setQuery(event.target.value)}
-              onKeyDown={(event) => event.key === "Escape" && clear()}
-              placeholder='e.g. "Cetitos Avixnum" or "ce av"'
-              aria-label="Search maps by name"
-              className="h-14 min-w-0 flex-1 bg-transparent text-lg outline-none placeholder:text-mute/60"
-            />
-            {query ? (
-              <button type="button" onClick={clear} className="rounded-md px-2 py-1 text-sm text-mute hover:text-text">
-                Clear
-              </button>
-            ) : null}
-            {types.length > 1 ? <TypeFilter types={types} hidden={hiddenTypes} onChange={changeHiddenTypes} /> : null}
-          </div>
-          <p className="mt-3 text-sm text-mute">
-            {error ? (
-              <span className="text-red-300">{error}</span>
-            ) : !shownMaps ? (
-              "Loading maps…"
-            ) : shownMaps.length === 0 ? (
-              "Every map type is unticked: pick at least one on the right."
-            ) : !results ? (
-              `Type at least ${MIN_QUERY_LETTERS} letters to search ${shownMaps.length} maps.`
-            ) : results.length === 0 ? (
-              hiddenTypes.size > 0
-                ? "No map of the ticked types has all these words in its name."
-                : "No map has all these words in its name."
-            ) : results.length > MAX_RESULTS ? (
-              `${results.length} maps, showing the first ${MAX_RESULTS}: add a word to narrow it down.`
-            ) : (
-              `${results.length} map${results.length > 1 ? "s" : ""}`
-            )}
-          </p>
-        </form>
-
-        {results && terms && results.length > 0 ? (
-          <div className="mt-8 grid grid-cols-[repeat(auto-fill,minmax(17rem,1fr))] gap-4">
-            {results.slice(0, MAX_RESULTS).map((zone) => (
-              <MapCard key={zone.id} zone={zone} terms={terms} />
-            ))}
-          </div>
-        ) : null}
-      </main>
-    </AppShell>
+      {results && terms && results.length > 0 ? (
+        <div className="mt-8 grid grid-cols-[repeat(auto-fill,minmax(17rem,1fr))] gap-4">
+          {results.slice(0, MAX_RESULTS).map((zone) => (
+            <MapCard key={zone.id} zone={zone} terms={terms} />
+          ))}
+        </div>
+      ) : null}
+    </main>
   );
 }
