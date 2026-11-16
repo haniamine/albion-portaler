@@ -67,8 +67,8 @@ export default async function ProfileView({ user, isOwn }: { user: SessionUser; 
         {isOwn && stats.total === 0 ? (
           <Card title="Link the desktop client" className="lg:col-span-3">
             <p className="text-sm text-mute">
-              Open <span className="text-text">Settings</span> in the Albion Portaler client and sign in with this
-              username and password. Your scans then show up here.
+              Sign in to the Albion Portaler desktop client with this username and password, then start the Map
+              Scanner. Your scans show up here.
             </p>
           </Card>
         ) : null}

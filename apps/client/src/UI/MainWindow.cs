@@ -42,6 +42,7 @@ public sealed class MainWindow : Window
     private readonly Button _navHistoryButton;
     private readonly Button _navLogsButton;
     private readonly Button _navSettingsButton;
+    private readonly Button _navProfileButton;
     private readonly Button _collapseButton = new();
     private readonly Border _sidebar = new();
     private readonly TextBlock _pageTitleText = new()
@@ -59,6 +60,7 @@ public sealed class MainWindow : Window
     private Control? _mapPage;
     private Control? _historyPage;
     private Control? _settingsPage;
+    private ProfilePage? _profilePage;
     private Control? _logsPage;
     private readonly StackPanel _historyRows = new() { Spacing = 1 };
     private readonly TextBlock _historyEmptyText = MutedText();
@@ -143,9 +145,6 @@ public sealed class MainWindow : Window
     private readonly TextBox _accountPasswordTextBox = new() { PasswordChar = '*', Watermark = "Password" };
     private readonly Button _signInButton = new() { Content = "Sign in" };
     private readonly Button _createAccountButton = new() { Content = "Create an account" };
-    private readonly Button _signOutButton = new() { Content = "Sign out" };
-    private readonly Button _openProfileButton = new() { Content = "Open my profile" };
-    private readonly TextBlock _accountSignedInText = new() { TextWrapping = TextWrapping.Wrap, VerticalAlignment = VerticalAlignment.Center };
     private readonly TextBlock _accountStatusText = new() { TextWrapping = TextWrapping.Wrap, FontSize = 13 };
     private readonly TextBox _signInServerTextBox = new() { Watermark = "e.g. http://localhost:3100" };
     private readonly TextBlock _signInServerText = new()
@@ -241,6 +240,7 @@ public sealed class MainWindow : Window
         _navHistoryButton = SidebarButton("History", Icons.History, "Ctrl+2");
         _navLogsButton = SidebarButton("Logs", Icons.Logs, "Ctrl+3");
         _navSettingsButton = SidebarButton("Settings", Icons.Settings, "Ctrl+,");
+        _navProfileButton = SidebarButton("Profile", Icons.Profile, "Ctrl+4");
         _webRow = new StackPanel
         {
             Orientation = Orientation.Horizontal,
@@ -264,6 +264,7 @@ public sealed class MainWindow : Window
         _navMapButton.Click += (_, _) => ShowMapPage();
         _navHistoryButton.Click += (_, _) => ShowHistoryPage();
         _navSettingsButton.Click += (_, _) => ShowSettingsPage();
+        _navProfileButton.Click += (_, _) => ShowProfilePage();
         _navLogsButton.Click += (_, _) => ShowLogsPage();
         _navSearchButton.Click += (_, _) => _mapSearch.Open();
         _collapseButton.Click += async (_, _) => await SetSidebarCollapsedAsync(!_settingsService.Current.SidebarCollapsed);
@@ -292,6 +293,7 @@ public sealed class MainWindow : Window
                 Key.D1 or Key.NumPad1 => ShowMapPage,
                 Key.D2 or Key.NumPad2 => ShowHistoryPage,
                 Key.D3 or Key.NumPad3 => ShowLogsPage,
+                Key.D4 or Key.NumPad4 => ShowProfilePage,
                 Key.OemComma => ShowSettingsPage,
                 Key.B => () => _ = SetSidebarCollapsedAsync(!_settingsService.Current.SidebarCollapsed),
                 _ => null
@@ -316,13 +318,6 @@ public sealed class MainWindow : Window
                 await SignInAsync();
             }
         };
-        _signOutButton.Click += async (_, _) =>
-        {
-            await _accountService.SignOutAsync();
-            _accountStatusText.Text = "Signed out.";
-            _accountStatusText.Foreground = MutedBrush;
-            RefreshAccount();
-        };
         _createAccountButton.Click += (_, _) => OpenWebPage("signup", (_signInServerTextBox.Text ?? "").Trim());
         _changeServerButton.Click += (_, _) =>
         {
@@ -339,7 +334,6 @@ public sealed class MainWindow : Window
                 await SignInAsync();
             }
         };
-        _openProfileButton.Click += (_, _) => OpenWebPage($"u/{Uri.EscapeDataString(_accountService.Username ?? "")}");
         _accountService.Changed += (_, _) => Dispatcher.UIThread.Post(() =>
         {
             RefreshAccount();
@@ -487,7 +481,7 @@ public sealed class MainWindow : Window
             Children =
             {
                 new TextBlock { Text = "Albion Portaler", FontSize = 15, FontWeight = FontWeight.SemiBold, Foreground = TextBrush },
-                new TextBlock { Text = "Client", FontSize = 11, Foreground = MutedBrush }
+                new TextBlock { Text = $"v{AppVersion.Current}", FontSize = 11, Foreground = MutedBrush }
             }
         };
         _sidebarLabels.Add(brandText);
@@ -550,7 +544,7 @@ public sealed class MainWindow : Window
         var footer = new StackPanel
         {
             Spacing = 10,
-            Children = { _navSettingsButton, _scannerCard, _scannerCompactButton, _webRow, _collapseButton }
+            Children = { _navProfileButton, _navSettingsButton, _scannerCard, _scannerCompactButton, _webRow, _collapseButton }
         };
 
         _collapseButton.Classes.Add("side");
@@ -606,12 +600,23 @@ public sealed class MainWindow : Window
 
     private void ShowSettingsPage() => SelectPage(_navSettingsButton, "Settings", () => _settingsPage ??= BuildSettingsPage());
 
+    private void ShowProfilePage()
+    {
+        var page = _profilePage ??= new ProfilePage(
+            _accountService,
+            _zoneCatalog,
+            () => OpenWebPage($"u/{Uri.EscapeDataString(_accountService.Username ?? "")}"),
+            SignOutAsync);
+        SelectPage(_navProfileButton, "Profile", () => page);
+        page.Refresh();
+    }
+
     private void SelectPage(Button activeButton, string title, Func<Control> buildPage)
     {
         _pageHost.Content = buildPage();
         _pageTitleText.Text = title;
         _activeNavButton = activeButton;
-        foreach (var button in new[] { _navMapButton, _navHistoryButton, _navSettingsButton, _navLogsButton })
+        foreach (var button in new[] { _navMapButton, _navHistoryButton, _navSettingsButton, _navLogsButton, _navProfileButton })
         {
             button.Classes.Set("active", button == activeButton);
         }
@@ -639,7 +644,7 @@ public sealed class MainWindow : Window
         _webText.IsVisible = !collapsed;
         _webRow.HorizontalAlignment = collapsed ? HorizontalAlignment.Center : HorizontalAlignment.Left;
 
-        foreach (var button in new[] { _navMapButton, _navSearchButton, _navHistoryButton, _navLogsButton, _navSettingsButton, _collapseButton })
+        foreach (var button in new[] { _navMapButton, _navSearchButton, _navHistoryButton, _navLogsButton, _navProfileButton, _navSettingsButton, _collapseButton })
         {
             button.HorizontalContentAlignment = collapsed ? HorizontalAlignment.Center : HorizontalAlignment.Stretch;
         }
@@ -733,13 +738,10 @@ public sealed class MainWindow : Window
             Children = { SectionLabel("Portals in this map"), _portalsSummaryText, _portalRows }
         });
 
-        var leftColumn = new ScrollViewer
+        var cards = new StackPanel
         {
-            Content = new StackPanel
-            {
-                Spacing = 12,
-                Children = { hereCard, Card(_routeCard), _editorCard, portalsCard }
-            }
+            Spacing = 12,
+            Children = { hereCard, Card(_routeCard), _editorCard, portalsCard }
         };
 
         var legend = new WrapPanel { Orientation = Orientation.Horizontal };
@@ -798,12 +800,79 @@ public sealed class MainWindow : Window
             }
         };
 
-        return new Grid
+        return new MapPageLayout(cards, graphCard, PageMargin);
+    }
+
+    // Wide: the cards in a 380px column on the left, the graph filling the rest.
+    // Narrow (the graph would be cramped): the graph first at full width, then the cards
+    // one under the other, all in one scrolling column.
+    private sealed class MapPageLayout : Border
+    {
+        private const double NarrowBelow = 1000;
+        private const double MinNarrowGraphHeight = 380;
+
+        private readonly Control _cards;
+        private readonly Control _graphCard;
+        private readonly Thickness _pageMargin;
+        private readonly ScrollViewer _cardsScroller = new();
+        private readonly Grid _wide = new() { ColumnDefinitions = new ColumnDefinitions("380,*") };
+        private readonly StackPanel _narrowStack = new() { Spacing = 12 };
+        private readonly ScrollViewer _narrow = new();
+        private bool? _isNarrow;
+
+        public MapPageLayout(Control cards, Control graphCard, Thickness pageMargin)
         {
-            ColumnDefinitions = new ColumnDefinitions("380,*"),
-            Margin = PageMargin,
-            Children = { WithColumn(leftColumn, 0), WithColumn(graphCard, 1, new Thickness(16, 0, 0, 0)) }
-        };
+            _cards = cards;
+            _graphCard = graphCard;
+            _pageMargin = pageMargin;
+            _wide.Margin = pageMargin;
+            _narrow.Content = new Border { Padding = pageMargin, Child = _narrowStack };
+            Grid.SetColumn(_cardsScroller, 0);
+            Grid.SetColumn(_graphCard, 1);
+            Apply(narrow: false);
+        }
+
+        protected override void OnSizeChanged(SizeChangedEventArgs e)
+        {
+            base.OnSizeChanged(e);
+            var narrow = e.NewSize.Width < NarrowBelow;
+            if (narrow != _isNarrow)
+            {
+                Apply(narrow);
+            }
+
+            if (narrow)
+            {
+                // Most of the visible height, so the graph stays readable and the cards peek below.
+                var visible = e.NewSize.Height - _pageMargin.Top - _pageMargin.Bottom;
+                _graphCard.Height = Math.Max(MinNarrowGraphHeight, visible * 0.75);
+            }
+        }
+
+        private void Apply(bool narrow)
+        {
+            _isNarrow = narrow;
+            // A control has one parent: take both out of the other layout first.
+            _wide.Children.Clear();
+            _narrowStack.Children.Clear();
+            _cardsScroller.Content = null;
+            if (narrow)
+            {
+                _graphCard.Margin = new Thickness(0);
+                _narrowStack.Children.Add(_graphCard);
+                _narrowStack.Children.Add(_cards);
+                Child = _narrow;
+            }
+            else
+            {
+                _graphCard.Height = double.NaN;
+                _graphCard.Margin = new Thickness(16, 0, 0, 0);
+                _cardsScroller.Content = _cards;
+                _wide.Children.Add(_cardsScroller);
+                _wide.Children.Add(_graphCard);
+                Child = _wide;
+            }
+        }
     }
 
     // Pages sit under the title bar, which already gives them their top space.
@@ -921,7 +990,6 @@ public sealed class MainWindow : Window
             HorizontalAlignment = HorizontalAlignment.Left,
             Children =
             {
-                BuildAccountCard(),
                 Card(new StackPanel
                 {
                     Spacing = 10,
@@ -1788,31 +1856,6 @@ public sealed class MainWindow : Window
         _settingsStatusText.Foreground = SuccessBrush;
     }
 
-    // The Settings card of the signed-in account.
-    private Control BuildAccountCard()
-    {
-        _signOutButton.Classes.Add("secondary");
-        _openProfileButton.Classes.Add("secondary");
-        return Card(new StackPanel
-        {
-            Spacing = 10,
-            Children =
-            {
-                SectionLabel("Account"),
-                new Grid
-                {
-                    ColumnDefinitions = new ColumnDefinitions("*,Auto,Auto"),
-                    Children =
-                    {
-                        WithColumn(_accountSignedInText, 0),
-                        WithColumn(_openProfileButton, 1, new Thickness(8, 0, 0, 0)),
-                        WithColumn(_signOutButton, 2, new Thickness(8, 0, 0, 0))
-                    }
-                }
-            }
-        });
-    }
-
     // Shown instead of the app until the player signs in: every scan belongs to an account.
     private Control BuildSignInScreen()
     {
@@ -1928,7 +1971,6 @@ public sealed class MainWindow : Window
     {
         var username = _accountService.Username;
         var signedIn = username is not null;
-        _accountSignedInText.Text = $"Signed in as {username}. Your scans are credited to this account.";
         _signInButton.IsEnabled = !_signingIn;
         _signInButton.Content = _signingIn ? "Signing in…" : "Sign in";
         _signInServerText.Text = $"Server: {_settingsService.Current.ApiBaseUrl}";
@@ -1953,6 +1995,7 @@ public sealed class MainWindow : Window
         {
             // Signed out or expired: nothing is scanned until the player signs in again.
             _mapSearch.Close();
+            _profilePage = null;
             _signInServerTextBox.Text = _settingsService.Current.ApiBaseUrl;
             if (_captureService.GetStatus().IsCapturing)
             {
@@ -1976,6 +2019,14 @@ public sealed class MainWindow : Window
                 _ = StartCaptureAsync();
             }
         }
+    }
+
+    private async Task SignOutAsync()
+    {
+        await _accountService.SignOutAsync();
+        _accountStatusText.Text = "Signed out.";
+        _accountStatusText.Foreground = MutedBrush;
+        RefreshAccount();
     }
 
     private async Task SignInAsync()
@@ -2142,6 +2193,7 @@ public sealed class MainWindow : Window
         public const string Search = "M9.5,3A6.5,6.5 0 0,1 16,9.5C16,11.11 15.41,12.59 14.44,13.73L14.71,14H15.5L20.5,19L19,20.5L14,15.5V14.71L13.73,14.44C12.59,15.41 11.11,16 9.5,16A6.5,6.5 0 0,1 3,9.5A6.5,6.5 0 0,1 9.5,3M9.5,5C7,5 5,7 5,9.5C5,12 7,14 9.5,14C12,14 14,12 14,9.5C14,7 12,5 9.5,5Z";
         public const string History = "M13.5,8H12V13L16.28,15.54L17,14.33L13.5,12.25V8M13,3A9,9 0 0,0 4,12H1L4.96,16.03L9,12H6A7,7 0 0,1 13,5A7,7 0 0,1 20,12A7,7 0 0,1 13,19C11.07,19 9.32,18.21 8.06,16.94L6.64,18.36C8.27,20 10.5,21 13,21A9,9 0 0,0 22,12A9,9 0 0,0 13,3Z";
         public const string Logs = "M20,19V7H4V19H20M20,3A2,2 0 0,1 22,5V19A2,2 0 0,1 20,21H4A2,2 0 0,1 2,19V5C2,3.89 2.9,3 4,3H20M13,17V15H18V17H13M9.58,13L5.57,9H8.4L11.7,12.3C12.09,12.69 12.09,13.33 11.7,13.72L8.42,17H5.59L9.58,13Z";
+        public const string Profile = "M12,19.2C9.5,19.2 7.29,17.92 6,16C6.03,14 10,12.9 12,12.9C14,12.9 17.97,14 18,16C16.71,17.92 14.5,19.2 12,19.2M12,5A3,3 0 0,1 15,8A3,3 0 0,1 12,11A3,3 0 0,1 9,8A3,3 0 0,1 12,5M12,2A10,10 0 0,0 2,12A10,10 0 0,0 12,22A10,10 0 0,0 22,12C22,6.47 17.5,2 12,2Z";
         public const string Settings = "M12,15.5A3.5,3.5 0 0,1 8.5,12A3.5,3.5 0 0,1 12,8.5A3.5,3.5 0 0,1 15.5,12A3.5,3.5 0 0,1 12,15.5M19.43,12.97C19.47,12.65 19.5,12.33 19.5,12C19.5,11.67 19.47,11.34 19.43,11L21.54,9.37C21.73,9.22 21.78,8.95 21.66,8.73L19.66,5.27C19.54,5.05 19.27,4.96 19.05,5.05L16.56,6.05C16.04,5.66 15.5,5.32 14.87,5.07L14.5,2.42C14.46,2.18 14.25,2 14,2H10C9.75,2 9.54,2.18 9.5,2.42L9.13,5.07C8.5,5.32 7.96,5.66 7.44,6.05L4.95,5.05C4.73,4.96 4.46,5.05 4.34,5.27L2.34,8.73C2.21,8.95 2.27,9.22 2.46,9.37L4.57,11C4.53,11.34 4.5,11.67 4.5,12C4.5,12.33 4.53,12.65 4.57,12.97L2.46,14.63C2.27,14.78 2.21,15.05 2.34,15.27L4.34,18.73C4.46,18.95 4.73,19.03 4.95,18.95L7.44,17.94C7.96,18.34 8.5,18.68 9.13,18.93L9.5,21.58C9.54,21.82 9.75,22 10,22H14C14.25,22 14.46,21.82 14.5,21.58L14.87,18.93C15.5,18.67 16.04,18.34 16.56,17.94L19.05,18.95C19.27,19.03 19.54,18.95 19.66,18.73L21.66,15.27C21.78,15.05 21.73,14.78 21.54,14.63L19.43,12.97Z";
         public const string Collapse = "M18.41,7.41L17,6L11,12L17,18L18.41,16.59L13.83,12L18.41,7.41M12.41,7.41L11,6L5,12L11,18L12.41,16.59L7.83,12L12.41,7.41Z";
         public const string Expand = "M5.59,7.41L7,6L13,12L7,18L5.59,16.59L10.17,12L5.59,7.41M11.59,7.41L13,6L19,12L13,18L11.59,16.59L16.17,12L11.59,7.41Z";

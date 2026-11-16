@@ -33,6 +33,11 @@ public sealed class ApiClient : IDisposable
         return response.User?.Username;
     }
 
+    public Task<AccountProfile> GetProfileAsync(ClientSettings settings, CancellationToken cancellationToken = default)
+    {
+        return SendAsync<AccountProfile>(settings, HttpMethod.Get, "api/profile", body: null, cancellationToken);
+    }
+
     public async Task<bool> CheckHealthAsync(ClientSettings settings, CancellationToken cancellationToken = default)
     {
         try

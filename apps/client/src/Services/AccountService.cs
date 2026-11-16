@@ -87,6 +87,12 @@ public sealed class AccountService : IDisposable
         _logService.Information("Signed out.");
     }
 
+    // Throws ApiClientException when offline or signed out.
+    public Task<AccountProfile> GetProfileAsync(CancellationToken cancellationToken = default)
+    {
+        return _apiClient.GetProfileAsync(_settingsService.Current, cancellationToken);
+    }
+
     private async Task CheckAsync()
     {
         // One check at a time: a burst of refused reports triggers a single check.
